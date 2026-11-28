@@ -45,11 +45,10 @@ public partial class TimerManager : Node {
 			// a timer using an arbitrary source manages its own looping arbitrary timer
 			case TickRate.Arbitrary: {
 				Timer tickSourceTimer = CreateLooping(new() {
-					MaxTime = timer.Config.TickFrequency,
 					AutoStart = true,
 					TickOnPause = true,
 					DoMonitor = false
-				});
+				}, timer.Config.TickFrequency);
 
 				tickSourceTimer.OnTimeout += () => timer.Tick(timer.Config.TickFrequency);
 				timer.tickSourceTimer = tickSourceTimer;
@@ -76,10 +75,10 @@ public partial class TimerManager : Node {
 	static void OnTimeout() => ++tempState.TimerEventFireCount.OnTimeout;
 	static void OnStop() => ++tempState.TimerEventFireCount.OnStop;
 
-	public static void UnregisterTimer(Timer timer) {
+	public static void UnregisterTimer(Timer timer, TickRate? registeredRate=null) {
 		bool m = timer.Config.DoMonitor;
 
-		switch(timer.Config.TickRate) {
+		switch(registeredRate ?? timer.Config.TickRate) {
 			case TickRate.Process:
 			OnProcess -= timer.Tick;
 			if(m && state.TimerCount.Process > 0) --state.TimerCount.Process;
@@ -109,8 +108,8 @@ public partial class TimerManager : Node {
 		state.TimerCount.AutoRefreshing -= timer.Config.AutoRefresh && state.TimerCount.AutoRefreshing > 0 ? 1u : 0u;
 	}
 
-	public static void ReRegisterTimer(Timer timer) {
-		UnregisterTimer(timer);
+	public static void ReRegisterTimer(Timer timer, TickRate oldRegisteredRate) {
+		UnregisterTimer(timer, oldRegisteredRate);
 		RegisterTimer(timer);
 	}
 
@@ -211,15 +210,23 @@ public partial class TimerManager : Node {
 		Type ownerType = owner.GetType();
 
 		if(!timerScanFieldCache.TryGetValue(ownerType, out FieldInfo[] fields)) {
-			const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
-			fields = ownerType.GetFields(flags).Where(f => f.FieldType == typeof(Timer)).ToArray();
+			const BindingFlags tflags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
+			fields = ownerType.GetFields(tflags).Where(f => f.FieldType == typeof(Timer)).ToArray();
 			timerScanFieldCache[ownerType] = fields;
 		}
+		
+		const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+		List<FieldInfo> list = new();    
+		
+		for(Type t = ownerType; t != null && t != typeof(Node); t = t.BaseType)                                                                                                                    
+			foreach(FieldInfo f in t.GetFields(flags))                                                                                                                                         
+				if(f.FieldType == typeof(Timer))                                                                                                                                           
+					list.Add(f);                                                                                                                                                       
+                                                                                                                                                                                             
+		fields = list.ToArray(); 
 
 		foreach(FieldInfo field in fields)
 			if(field.GetValue(owner) is Timer timer) {
-				timer ??= Create();
-
 				Action disposeAction = null;
 				
 				disposeAction = () => {
@@ -231,32 +238,32 @@ public partial class TimerManager : Node {
 			}
 	}
 
-	public static Timer Create(TimerConfig Config=null, float MaxTime=1f) {
+	public static Timer Create(TimerConfig Config=null, float? MaxTime=null) {
 		TimerConfig newConfig = Config?.Clone() ?? new();
-		newConfig.MaxTime = MaxTime;
+		newConfig.MaxTime = MaxTime ?? newConfig.MaxTime;
 		return new (newConfig);
 	}
 
-	public static Timer CreateLooping(TimerConfig Config=null, float MaxTime=1f) {
+	public static Timer CreateLooping(TimerConfig Config=null, float? MaxTime=null) {
 		TimerConfig newConfig = Config?.Clone() ?? new();
-		newConfig.MaxTime = MaxTime;
+		newConfig.MaxTime = MaxTime ?? newConfig.MaxTime;
 		newConfig.AutoRefresh = true;
 		return new (newConfig);
 	}
 
-	public static Timer CreateArbitrary(TimerConfig Config=null, float MaxTime=1f, float updateInterval=.1f) {
+	public static Timer CreateArbitrary(TimerConfig Config=null, float? MaxTime=null, float? updateInterval=null) {
 		TimerConfig newConfig = Config?.Clone() ?? new();
-		newConfig.MaxTime = MaxTime;
+		newConfig.MaxTime = MaxTime ?? newConfig.MaxTime;
 
 		newConfig.TickRate = TickRate.Arbitrary;
-		newConfig.TickFrequency = updateInterval;
+		newConfig.TickFrequency = updateInterval ?? newConfig.TickFrequency;
 
 		return new (newConfig);
 	}
 
-	public static Timer CreateOneShot(TimerConfig Config=null, float MaxTime=1f, Action onTimeout=null) {
+	public static Timer CreateOneShot(TimerConfig Config=null, float? MaxTime=null, Action onTimeout=null) {
 		TimerConfig newConfig = Config?.Clone() ?? new();
-		newConfig.MaxTime = MaxTime;
+		newConfig.MaxTime = MaxTime ?? newConfig.MaxTime;
 		newConfig.AutoStart = newConfig.DisposeOnTimeout = true;
 		
 		Timer timer = new (newConfig);

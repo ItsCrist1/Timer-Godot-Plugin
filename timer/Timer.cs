@@ -1,5 +1,4 @@
 using System;
-
 using Godot;
 
 public class Timer : IDisposable {
@@ -9,12 +8,17 @@ public class Timer : IDisposable {
 
 	public TimerConfig Config {
 		get;
+		
 		set {
             field?.Changed -= OnConfigChanged;
+            
 			field = value ?? new();
-
-			if(isDisposed || !handleConfig(field)) return;
+			
+			if(isFirstCall ? isDisposed : isDisposed || !handleConfig(field)) 
+				return;
+			
 			field?.Changed += OnConfigChanged;
+			isFirstCall = false;
 		}
 	}
 	public FastEvent OnStart = new(),
@@ -23,10 +27,11 @@ public class Timer : IDisposable {
 					 OnStop = new();
 	public float Time { get; set; }
 
-	bool isPaused, isDisposed;
+	bool isPaused, isDisposed, isFirstCall;
 
 	TickRate prevTickRate;
 	float prevTickFrequency;
+	int controlVer;
 
 	void OnConfigChanged() {
     	if(!isDisposed) 
@@ -34,11 +39,14 @@ public class Timer : IDisposable {
 	}
 
 	internal Timer(TimerConfig Config=null) {
+		isFirstCall = true;
 		this.Config = Config ?? new();
 
-		if(isDisposed = !handleConfig(this.Config, true)) return;
+		if(isDisposed = !handleConfig(this.Config, true))
+			return;
 
-		if(this.Config.AutoStart) Time = this.Config.MaxTime;
+		if(this.Config.AutoStart) 
+			Time = this.Config.MaxTime;
 	}
 
 	bool handleConfig(TimerConfig Config, bool firstRun=false) {
@@ -56,7 +64,7 @@ public class Timer : IDisposable {
 			TimerManager.RegisterTimer(this);
 		else if(prevTickRate != Config.TickRate
 		|| prevTickFrequency != Config.TickFrequency)
-			TimerManager.ReRegisterTimer(this);
+			TimerManager.ReRegisterTimer(this, prevTickRate);
 		
 		prevTickRate = Config.TickRate;
 		prevTickFrequency = Config.TickFrequency;
@@ -74,28 +82,39 @@ public class Timer : IDisposable {
 		}
 
 		if(isPaused || Time <= 0f
-		|| (!Config.TickOnPause && GameBridge.Instance?.Tree?.Paused == true)
-		|| (!Config.TickOnZeroTimeScale && Engine.TimeScale == 0f))
+		|| !Config.TickOnPause && GameBridge.Instance?.Tree?.Paused == true
+		|| !Config.TickOnZeroTimeScale && Engine.TimeScale == 0f)
 			return;
 
 		Time -= dt;
 
 		if(Time <= 0f) {
+			int cv = controlVer;
+			OnTick?.Invoke();
 			OnTimeout?.Invoke();
 
-			if(Config.AutoRefresh) Time += Config.MaxTime;
-			if(Config.DisposeOnTimeout) Dispose();
+			if(cv == controlVer 
+			&& Config.AutoRefresh 
+			&& Config.MaxTime > 0f) {
+				float t = Mathf.PosMod(Time, Config.MaxTime);
+				Time = t <= 0f ? Config.MaxTime : t;
+			}
+
+			if(Config.DisposeOnTimeout) 
+				Dispose();
 		} else
 			OnTick?.Invoke();
 	}
 
 	public void Start(float? maxTime=null) {
 		if(isDisposed) return;
-
+		
+		++controlVer;
 		OnStart?.Invoke();
 
-		if(maxTime == 0f) {
+		if((maxTime ?? Config.MaxTime) == 0f) {
 			// we don't account for `Config.AutoStart` because it'd just be an infinite recursive loop
+			Time = 0f;
 			OnTimeout?.Invoke();
 			if(Config.DisposeOnTimeout) Dispose();
 			return;
@@ -119,6 +138,7 @@ public class Timer : IDisposable {
 	public void Stop() {
 		if(isDisposed) return;
 
+		++controlVer;
 		OnStop?.Invoke();
 
 		Time = 0f;
