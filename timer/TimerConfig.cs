@@ -21,7 +21,7 @@ public partial class TimerConfig : Resource {
             field = value;
             EmitChanged();
         }
-    } = TickRate.Process;
+    } = TickRate.PhysicsProcess;
 
     [Export] public float TickFrequency {
         get;
