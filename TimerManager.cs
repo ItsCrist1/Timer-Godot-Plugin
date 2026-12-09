@@ -214,16 +214,6 @@ public partial class TimerManager : Node {
 			fields = ownerType.GetFields(tflags).Where(f => f.FieldType == typeof(Timer)).ToArray();
 			timerScanFieldCache[ownerType] = fields;
 		}
-		
-		const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-		List<FieldInfo> list = new();    
-		
-		for(Type t = ownerType; t != null && t != typeof(Node); t = t.BaseType)                                                                                                                    
-			foreach(FieldInfo f in t.GetFields(flags))                                                                                                                                         
-				if(f.FieldType == typeof(Timer))                                                                                                                                           
-					list.Add(f);                                                                                                                                                       
-                                                                                                                                                                                             
-		fields = list.ToArray(); 
 
 		foreach(FieldInfo field in fields)
 			if(field.GetValue(owner) is Timer timer) {
