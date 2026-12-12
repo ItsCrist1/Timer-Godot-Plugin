@@ -9,11 +9,11 @@ using Godot;
 /// Global singleton
 /// </summary>
 public partial class TimerManager : Node {
-	const string LOGGING_SETTING_KEY = "timer_plugin/log_messages";
-	const string MONITOR_EVENTS_SETTINGS_KEY = "timer_plugin/monitor_events_time";
-	const string META_SCAN_KEY = "timer_plugin_scanned"; // for reflection
+	static readonly StringName LOGGING_SETTING_KEY = "timer_plugin/log_messages";
+	static readonly StringName MONITOR_EVENTS_SETTINGS_KEY = "timer_plugin/monitor_events_time";
+	static readonly StringName META_SCAN_KEY = "timer_plugin_scanned"; // for reflection
 
-	const string PERFORMANCE_MONITOR_CATEGORY_NAME = "Timer";
+	static readonly StringName PERFORMANCE_MONITOR_CATEGORY_NAME = "Timer";
 
 	static FastEvent<float> OnProcess = new(), 
 							OnPhysicsProcess = new();
