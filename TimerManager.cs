@@ -210,8 +210,13 @@ public partial class TimerManager : Node {
 		Type ownerType = owner.GetType();
 
 		if(!timerScanFieldCache.TryGetValue(ownerType, out FieldInfo[] fields)) {
-			const BindingFlags tflags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy;
-			fields = ownerType.GetFields(tflags).Where(f => f.FieldType == typeof(Timer)).ToArray();
+			const BindingFlags tflags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+			List<FieldInfo> found = new();
+
+			for(Type t=ownerType; t != null && t != typeof(Node); t = t.BaseType)
+				found.AddRange(t.GetFields(tflags).Where(f => f.FieldType == typeof(Timer)));
+
+			fields = found.ToArray();
 			timerScanFieldCache[ownerType] = fields;
 		}
 
