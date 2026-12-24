@@ -24,6 +24,7 @@ public partial class TimerManager : Node {
 	static Dictionary<Type, FieldInfo[]> timerScanFieldCache;
 	
 	static TimerManagerState state, tempState;
+	static double physicsPeakMs;
 
 	Timer eventUpdateTimer;
 	bool logMessages;
@@ -115,6 +116,12 @@ public partial class TimerManager : Node {
 
 	void InitializeMonitors()
 		=> Monitors ??= new() {
+			{ "Physics Peak ms", Callable.From(() => {
+				double ms = physicsPeakMs;
+				physicsPeakMs = 0;
+				return ms;
+			})},
+			
 			{ "Total Count", Callable.From(() => state.TimerCount.Total) },
 			{ "Process Count", Callable.From(() => state.TimerCount.Process) },
 			{ "Physics Count", Callable.From(() => state.TimerCount.Physics) },
@@ -130,7 +137,7 @@ public partial class TimerManager : Node {
 			{ "Events/Temporary/On Start", Callable.From(() => tempState.TimerEventFireCount.OnStart) },
 			{ "Events/Temporary/On Tick", Callable.From(() => tempState.TimerEventFireCount.OnTick) },
 			{ "Events/Temporary/On Timeout", Callable.From(() => tempState.TimerEventFireCount.OnTimeout) },
-			{ "Events/Temporary/On Stop", Callable.From(() => tempState.TimerEventFireCount.OnStop) }
+			{ "Events/Temporary/On Stop", Callable.From(() => tempState.TimerEventFireCount.OnStop) },
 		};
 
 	void RegisterPerformanceMonitors(bool add=true) {
@@ -179,8 +186,11 @@ public partial class TimerManager : Node {
 	public override void _Process(double delta)
 		=> OnProcess?.Invoke((float)delta);
 
-	public override void _PhysicsProcess(double delta)
-		=> OnPhysicsProcess?.Invoke((float)delta);
+	public override void _PhysicsProcess(double delta) {
+		long start = System.Diagnostics.Stopwatch.GetTimestamp();
+		OnPhysicsProcess?.Invoke((float)delta);
+		physicsPeakMs = Mathf.Max(physicsPeakMs, System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+	}
 
 	public override void _ExitTree() {
 		OnClear?.Invoke();
